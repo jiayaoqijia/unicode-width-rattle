@@ -1,0 +1,15 @@
+{
+  "name": "unicode-width-rattle",
+  "owner": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "description": "Use unicode-width-rattle, the width of a character or a text on a terminal for Rattle, proved for every character and every text: the traits UnicodeWidthChar and UnicodeWidthStr of the Rust crate unicode-width 0.2.3, with its data of Unicode 18.0.0.",
+  "plugins": [
+    {
+      "name": "unicode-width-rattle",
+      "source": "./",
+      "description": "Use unicode-width-rattle, the width of a character or a text on a terminal for Rattle, proved for every character and every text: the traits UnicodeWidthChar and UnicodeWidthStr of the Rust crate unicode-width 0.2.3, with its data of Unicode 18.0.0."
+    }
+  ]
+}

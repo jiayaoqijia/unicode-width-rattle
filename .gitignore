@@ -1,0 +1,13 @@
+/bazel-*
+/MODULE.bazel.lock
+/target/
+/build/
+/user.bazelrc
+/tests/vectors/
+/tests/oracle/target/
+/bench/rust/target/
+/tests/**/Cargo.lock
+/bench/rust/Cargo.lock
+/tools/dump/target/
+/tools/dump/Cargo.lock
+/bench/rust/target-avx2/

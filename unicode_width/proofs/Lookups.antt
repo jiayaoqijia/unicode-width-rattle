@@ -1,0 +1,103 @@
+-- Copyright 2026 The unicode-width-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The code reads what the tables have, and that is the kind of the character.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Lookups ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.unicode_width.crate.needs use
+    kind-look_up-requires-clause-row-goal, kind-returns-else-code-ge983040-goal, kind-returns-goal,
+    kind-returns-then-code-lt65534-goal, look_up-in_bounds-rows-goal, look_up-returns-goal
+from Rattle.unicode_width.specs.Laws.Table use row_high, row_in, row_low, row_of, under_at, unpacked, unpacked_at
+from native.List use get_elem?, get_or, length
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some, some_inj
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.unicode_width.crate.contracts use tables-INDEX-value, tables-ROWS-value
+use Rattle.unicode_width.crate.proofs.Tables as tables
+
+found_is : (list : List ℕ) (i v : ℕ) → get_elem? list i ≡ some v → v ≡ get_or list i 0
+found_is [] _ _ is = absurd (cc only is)
+found_is (_ ∷ _) zero _ is = some_inj.0 (sym is)
+found_is (_ ∷ list) (suc i) v is = found_is list i v is
+
+pub look_up-in_bounds-rows {𝓁} : look_up-in_bounds-rows-goal {𝓁}
+look_up-in_bounds-rows known =
+    let is = found_is known.args.index.now known.args.block known.element-index.value known.element-index.is in
+    omega only (is, known.requires.row, known.at.is)
+
+pub look_up-returns {𝓁} : look_up-returns-goal {𝓁}
+look_up-returns known =
+    let rows = known.args.rows.now in
+    let at = known.at.result in
+    let block = found_is known.args.index.now known.args.block known.element-index.value known.element-index.is in
+    let same : at ≡ get_or known.args.index.now known.args.block 0 * 64 + known.args.place =
+      known.at.is ∙ ap (λ it. it * 64 + known.args.place) block in
+    ap (λ it. it / 2 ^ (at % 8 * 8) % 256) (found_is rows (at / 8) known.element-rows.value known.element-rows.is)
+    ∙ ap (λ it. get_or rows (at / 8) 0 / 2 ^ it % 256) {x = at % 8 * 8} {y = 8 * (at % 8)} omega
+    ∙ sym (unpacked_at rows at) ∙ ap (λ it. get_or (unpacked rows) it 0) same
+
+pub kind-returns-then-code-lt65534 {𝓁} : kind-returns-then-code-lt65534-goal {𝓁}
+kind-returns-then-code-lt65534 known =
+    tables.private_is {𝓁} known.args.c (omega only (known.if-code-ge983040.is, known.code.is))
+      (omega only (known.if-code-lt65534.is, known.code.is)) (omega only known.ranges.c-is_char)
+
+pub kind-returns-else-code-ge983040 {𝓁} : kind-returns-else-code-ge983040-goal {𝓁}
+kind-returns-else-code-ge983040 known =
+    let c = known.args.c in
+    let fine : c < 0x110000 = omega only known.ranges.c-is_char in
+    let low : 0x40000 ≤ c = omega only (known.if-code-lt262144.is, known.code.is) in
+    let sides : (c < 0xE0000) ⊎ (0xE1000 ≤ c) =
+      elim known.not-then-code-ge917504.branch [
+        | inl way ↦ inl (omega only (way.if-code-ge917504.is, known.code.is))
+        | inr way ↦ inr (omega only (way.if-code-lt921600.is, known.code.is))
+      ] in
+    elim known.not-then-code-ge983040.branch [
+      | inl way ↦ tables.between_is {𝓁} c low sides (omega only (way.if-code-ge983040.is, known.code.is))
+      | inr way ↦
+        tables.gap_is {𝓁} c (omega only (way.if-code-ge983040.is, known.code.is))
+          (omega only (way.if-code-lt65534.is, known.code.is)) fine
+    ]
+
+-- The block that the code looks in is the character's.
+in_block : (index rows : List ℕ) (c code block : ℕ) → code ≡ c →
+    ((c < 0x40000) × (block ≡ c / 64)) ⊎ ((0xE0000 ≤ c) × (c < 0xE1000) × (block ≡ 4096 + (c - 0xE0000) / 64)) →
+    (block < 4160) × (row_in index rows block (code % 64) ≡ row_of index rows c) × (c < 0xF0000)
+in_block index rows c code block same (inl (low, is)) =
+    (omega only (low, is), (λ i. row_in index rows (is i) (same i % 64)) ∙ sym (row_low index rows c low),
+      omega only low)
+in_block index rows c code block same (inr (high, less, is)) =
+    (omega only (high, less, is), (λ i. row_in index rows (is i) (same i % 64)) ∙ sym (row_high index rows c high less),
+      omega only less)
+
+pub kind-look_up-requires-clause-row {𝓁} : kind-look_up-requires-clause-row-goal {𝓁}
+kind-look_up-requires-clause-row known =
+    let block = known.if-code-lt262144.block in
+    let small : block < 4160 =
+      elim known.if-code-lt262144.branch [
+        | inl way ↦ omega only (way.if-code-lt262144.is, way.block.is, way.block-is, known.code.is)
+        | inr way ↦ omega only (way.if-code-lt921600.is, way.block.is, way.block-is, known.code.is)
+      ] in
+    let under = under_at 277 (tables-INDEX-value {𝓁}) block (tables.index_under {𝓁})
+      (omega only (small, tables.index_size {𝓁})) in
+    omega only (under, tables.rows_size {𝓁})
+
+pub kind-returns {𝓁} : kind-returns-goal {𝓁}
+kind-returns known =
+    let c = known.args.c in
+    let block = known.if-code-lt262144.block in
+    let here : ((c < 0x40000) × (block ≡ c / 64)) ⊎ ((0xE0000 ≤ c) × (c < 0xE1000) × (block ≡ 4096 + (c - 0xE0000) / 64)) =
+      elim known.if-code-lt262144.branch [
+        | inl way ↦
+          inl (omega only (way.if-code-lt262144.is, known.code.is),
+            omega only (way.block.is, way.block-is, known.code.is))
+        | inr way ↦
+          inr (omega only (way.if-code-ge917504.is, known.code.is), omega only (way.if-code-lt921600.is, known.code.is),
+            omega only (way.block.is, way.block-is, known.code.is))
+      ] in
+    let at = in_block (tables-INDEX-value {𝓁}) (unpacked (tables-ROWS-value {𝓁})) c known.code.result block
+      known.code.is here in
+    known.look_up.ensures.value ∙ at.1 ∙ tables.low_is {𝓁} c at.2

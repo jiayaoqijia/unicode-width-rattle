@@ -1,0 +1,353 @@
+-- Copyright 2026 The unicode-width-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- How wide a character and a text are on a terminal, as the Rust crate unicode-width 0.2.3 says.
+--
+-- What each character gives is data, in `Data.antt`, from the crate. On top of that, this file has the crate's rules
+-- for a text, from its `src/lookup.rs` and `src/width_info.rs`: a text is read from its end, and a state carries what
+-- follows a character, such as a variation selector or the rest of an emoji sequence. A character's width can depend
+-- on that state, and so can the state that it leaves for the character before it.
+
+pub mod Data
+pub mod Laws
+pub mod Lemmas
+
+from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.unicode_width.specs.Data use answers_of, kind_ranges
+from native.Bool use eqb, leb, ltb
+from native.List use get_or
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+
+-- ---- What a character gives
+
+-- The value of the first range that has the character, or 0 if none has it. Both ends of a range are in it.
+abbrev pub value_in : List (ℕ × ℕ × ℕ) → (c : ℕ) → ℕ
+value_in [] _ = 0
+value_in ((from, to, value) ∷ rest) c = cond (leb from c && leb c to) value (value_in rest c)
+
+-- The kind of a character: a number for the nine answers that it gives, which `Data.antt` lists.
+-- Planes 15 and 16 are in no range: the code answers them, and `Laws/Table.antt` says how.
+unfoldable pub kind : (c : ℕ) → ℕ
+kind = value_in kind_ranges
+
+-- The nine answers of a character, packed as `Data.antt` says.
+abbrev pub answers : (c : ℕ) → ℕ
+answers c = get_or answers_of (kind c) 0
+
+-- The width and the state of the crate's `lookup_width`, or of `lookup_width_cjk` in an East Asian context.
+abbrev pub lookup : (cjk : Bool) (c : ℕ) → ℕ × ℕ
+lookup cjk c = cond cjk (answers c / 2 ^ 18 % 4, answers c / 2 ^ 20 % 2 ^ 16) (answers c % 4, answers c / 4 % 2 ^ 16)
+
+-- The seven properties that the rules ask about, as the crate's functions of the same names have them.
+abbrev pub property : (bit c : ℕ) → Bool
+property bit c = eqb (answers c / 2 ^ (36 + bit) % 2) 1
+
+abbrev pub is_joining_group_lam : (c : ℕ) → Bool
+is_joining_group_lam = property 0
+
+abbrev pub is_ligature_transparent : (c : ℕ) → Bool
+is_ligature_transparent = property 1
+
+abbrev pub starts_emoji_presentation_seq : (c : ℕ) → Bool
+starts_emoji_presentation_seq = property 2
+
+abbrev pub starts_non_ideographic_text_presentation_seq : (c : ℕ) → Bool
+starts_non_ideographic_text_presentation_seq = property 3
+
+abbrev pub is_emoji_modifier_base : (c : ℕ) → Bool
+is_emoji_modifier_base = property 4
+
+abbrev pub is_transparent_zero_width : (c : ℕ) → Bool
+is_transparent_zero_width = property 5
+
+abbrev pub is_solidus_transparent : (c : ℕ) → Bool
+is_solidus_transparent = property 6
+
+-- ---- One character on its own
+
+-- `None` for a control character, as the crate's `UnicodeWidthChar::width` and `width_cjk` say.
+abbrev pub char_width : (cjk : Bool) (c : ℕ) → Option ℕ
+char_width cjk c = cond (ltb c 0x7F) (cond (leb 0x20 c) (some 1) none) (cond (leb 0xA0 c) (some (lookup cjk c).0) none)
+
+-- ---- The states, as in the crate's `width_info.rs`
+
+abbrev pub DEFAULT : ℕ
+DEFAULT = 0
+abbrev pub LINE_FEED : ℕ
+LINE_FEED = 0x0001
+abbrev pub EMOJI_MODIFIER : ℕ
+EMOJI_MODIFIER = 0x0002
+abbrev pub REGIONAL_INDICATOR : ℕ
+REGIONAL_INDICATOR = 0x0003
+abbrev pub SEVERAL_REGIONAL_INDICATOR : ℕ
+SEVERAL_REGIONAL_INDICATOR = 0x0004
+abbrev pub EMOJI_PRESENTATION : ℕ
+EMOJI_PRESENTATION = 0x0005
+abbrev pub ZWJ_EMOJI_PRESENTATION : ℕ
+ZWJ_EMOJI_PRESENTATION = 0x1006
+abbrev pub VS16_ZWJ_EMOJI_PRESENTATION : ℕ
+VS16_ZWJ_EMOJI_PRESENTATION = 0x9006
+abbrev pub KEYCAP_ZWJ_EMOJI_PRESENTATION : ℕ
+KEYCAP_ZWJ_EMOJI_PRESENTATION = 0x1007
+abbrev pub VS16_KEYCAP_ZWJ_EMOJI_PRESENTATION : ℕ
+VS16_KEYCAP_ZWJ_EMOJI_PRESENTATION = 0x9007
+abbrev pub REGIONAL_INDICATOR_ZWJ_PRESENTATION : ℕ
+REGIONAL_INDICATOR_ZWJ_PRESENTATION = 0x0009
+abbrev pub EVEN_REGIONAL_INDICATOR_ZWJ_PRESENTATION : ℕ
+EVEN_REGIONAL_INDICATOR_ZWJ_PRESENTATION = 0x000A
+abbrev pub ODD_REGIONAL_INDICATOR_ZWJ_PRESENTATION : ℕ
+ODD_REGIONAL_INDICATOR_ZWJ_PRESENTATION = 0x000B
+abbrev pub TAG_END_ZWJ_EMOJI_PRESENTATION : ℕ
+TAG_END_ZWJ_EMOJI_PRESENTATION = 0x0010
+abbrev pub TAG_D1_END_ZWJ_EMOJI_PRESENTATION : ℕ
+TAG_D1_END_ZWJ_EMOJI_PRESENTATION = 0x0011
+abbrev pub TAG_D2_END_ZWJ_EMOJI_PRESENTATION : ℕ
+TAG_D2_END_ZWJ_EMOJI_PRESENTATION = 0x0012
+abbrev pub TAG_D3_END_ZWJ_EMOJI_PRESENTATION : ℕ
+TAG_D3_END_ZWJ_EMOJI_PRESENTATION = 0x0013
+abbrev pub TAG_A1_END_ZWJ_EMOJI_PRESENTATION : ℕ
+TAG_A1_END_ZWJ_EMOJI_PRESENTATION = 0x0019
+abbrev pub TAG_A2_END_ZWJ_EMOJI_PRESENTATION : ℕ
+TAG_A2_END_ZWJ_EMOJI_PRESENTATION = 0x001A
+abbrev pub TAG_A3_END_ZWJ_EMOJI_PRESENTATION : ℕ
+TAG_A3_END_ZWJ_EMOJI_PRESENTATION = 0x001B
+abbrev pub TAG_A4_END_ZWJ_EMOJI_PRESENTATION : ℕ
+TAG_A4_END_ZWJ_EMOJI_PRESENTATION = 0x001C
+abbrev pub TAG_A5_END_ZWJ_EMOJI_PRESENTATION : ℕ
+TAG_A5_END_ZWJ_EMOJI_PRESENTATION = 0x001D
+abbrev pub TAG_A6_END_ZWJ_EMOJI_PRESENTATION : ℕ
+TAG_A6_END_ZWJ_EMOJI_PRESENTATION = 0x001E
+abbrev pub KIRAT_RAI_VOWEL_SIGN_E : ℕ
+KIRAT_RAI_VOWEL_SIGN_E = 0x0020
+abbrev pub KIRAT_RAI_VOWEL_SIGN_AI : ℕ
+KIRAT_RAI_VOWEL_SIGN_AI = 0x0021
+abbrev pub VARIATION_SELECTOR_1_2_OR_3 : ℕ
+VARIATION_SELECTOR_1_2_OR_3 = 0x0200
+abbrev pub VARIATION_SELECTOR_15 : ℕ
+VARIATION_SELECTOR_15 = 0x4000
+abbrev pub VARIATION_SELECTOR_16 : ℕ
+VARIATION_SELECTOR_16 = 0x8000
+abbrev pub JOINING_GROUP_ALEF : ℕ
+JOINING_GROUP_ALEF = 0x30FF
+abbrev pub COMBINING_LONG_SOLIDUS_OVERLAY : ℕ
+COMBINING_LONG_SOLIDUS_OVERLAY = 0x3CFF
+abbrev pub SOLIDUS_OVERLAY_ALEF : ℕ
+SOLIDUS_OVERLAY_ALEF = 0x38FF
+abbrev pub HEBREW_LETTER_LAMED : ℕ
+HEBREW_LETTER_LAMED = 0x3800
+abbrev pub ZWJ_HEBREW_LETTER_LAMED : ℕ
+ZWJ_HEBREW_LETTER_LAMED = 0x3C00
+abbrev pub BUGINESE_LETTER_YA : ℕ
+BUGINESE_LETTER_YA = 0x3801
+abbrev pub ZWJ_BUGINESE_LETTER_YA : ℕ
+ZWJ_BUGINESE_LETTER_YA = 0x3C01
+abbrev pub BUGINESE_VOWEL_SIGN_I_ZWJ_LETTER_YA : ℕ
+BUGINESE_VOWEL_SIGN_I_ZWJ_LETTER_YA = 0x3C02
+abbrev pub TIFINAGH_CONSONANT : ℕ
+TIFINAGH_CONSONANT = 0x3803
+abbrev pub ZWJ_TIFINAGH_CONSONANT : ℕ
+ZWJ_TIFINAGH_CONSONANT = 0x3C03
+abbrev pub TIFINAGH_JOINER_CONSONANT : ℕ
+TIFINAGH_JOINER_CONSONANT = 0x3C04
+abbrev pub LISU_TONE_LETTER_MYA_NA_JEU : ℕ
+LISU_TONE_LETTER_MYA_NA_JEU = 0x3C05
+abbrev pub OLD_TURKIC_LETTER_ORKHON_I : ℕ
+OLD_TURKIC_LETTER_ORKHON_I = 0x3806
+abbrev pub ZWJ_OLD_TURKIC_LETTER_ORKHON_I : ℕ
+ZWJ_OLD_TURKIC_LETTER_ORKHON_I = 0x3C06
+abbrev pub KHMER_COENG_ELIGIBLE_LETTER : ℕ
+KHMER_COENG_ELIGIBLE_LETTER = 0x3C07
+
+-- The tests and changes of a state's bits.
+abbrev pub has_bits : (info mask : ℕ) → Bool
+has_bits info mask = eqb (bit_and info mask) mask
+
+abbrev pub keeps_ligature : (info : ℕ) → Bool
+keeps_ligature info = has_bits info 0x0800
+
+abbrev pub set_zwj_bit : (info : ℕ) → ℕ
+set_zwj_bit info = bit_or info 0x0400
+
+abbrev pub is_emoji_presentation : (info : ℕ) → Bool
+is_emoji_presentation info = has_bits info 0x8000
+
+abbrev pub is_zwj_emoji_presentation : (info : ℕ) → Bool
+is_zwj_emoji_presentation info = eqb (bit_and info 0xB000) 0x9000
+
+abbrev pub set_emoji_presentation : (info : ℕ) → ℕ
+set_emoji_presentation info =
+    cond (has_bits info 0x2000 || eqb (bit_and info 0x9000) 0x1000) (bit_or info 0x8000) VARIATION_SELECTOR_16
+
+abbrev pub unset_emoji_presentation : (info : ℕ) → ℕ
+unset_emoji_presentation info = cond (has_bits info 0x2000) (bit_and info 0x7FFF) DEFAULT
+
+abbrev pub is_text_presentation : (info : ℕ) → Bool
+is_text_presentation info = has_bits info 0x4000
+
+abbrev pub set_text_presentation : (info : ℕ) → ℕ
+set_text_presentation info = cond (has_bits info 0x2000) (bit_or info 0x4000) VARIATION_SELECTOR_15
+
+abbrev pub unset_text_presentation : (info : ℕ) → ℕ
+unset_text_presentation info = bit_and info 0xBFFF
+
+abbrev pub is_vs1_2_3 : (info : ℕ) → Bool
+is_vs1_2_3 info = has_bits info 0x0200
+
+abbrev pub set_vs1_2_3 : (info : ℕ) → ℕ
+set_vs1_2_3 info = cond (has_bits info 0x2000) (bit_or info 0x0200) VARIATION_SELECTOR_1_2_OR_3
+
+abbrev pub unset_vs1_2_3 : (info : ℕ) → ℕ
+unset_vs1_2_3 info = bit_and info 0xFDFF
+
+-- ---- One step from the end of a text, as the crate's `width_in_generic`
+--
+-- A step takes a character and the state that the characters after it left, and gives a number and the state for the
+-- character before. The number is what the character adds to the width, plus one, so that −1 is 0.
+
+abbrev pub in_range : (c first last : ℕ) → Bool
+in_range c first last = leb first c && leb c last
+
+abbrev pub is_regional_indicator : (c : ℕ) → Bool
+is_regional_indicator c = in_range c 0x1F1E6 0x1F1FF
+
+abbrev pub is_tifinagh_consonant : (c : ℕ) → Bool
+is_tifinagh_consonant c = in_range c 0x2D31 0x2D65 || eqb c 0x2D6F
+
+abbrev pub is_tag_letter : (c : ℕ) → Bool
+is_tag_letter c = in_range c 0xE0061 0xE007A
+
+abbrev pub is_tag_digit : (c : ℕ) → Bool
+is_tag_digit c = in_range c 0xE0030 0xE0039
+
+-- What a character gives when nothing after it matters: what the tables say.
+abbrev pub plain : (cjk : Bool) (c : ℕ) → ℕ × ℕ
+plain cjk c = ((lookup cjk c).0 + 1, (lookup cjk c).1)
+
+-- The sequences of two or more characters, in the order of the crate's `match`. The first that fits wins.
+abbrev pub ligatures : (cjk : Bool) (c next : ℕ) → ℕ × ℕ
+ligatures cjk c next =
+    cond (eqb next COMBINING_LONG_SOLIDUS_OVERLAY && cjk && is_solidus_transparent c)
+      ((lookup cjk c).0 + 1, COMBINING_LONG_SOLIDUS_OVERLAY)
+    (cond (eqb next JOINING_GROUP_ALEF && eqb c 0x0338 && cjk) (1, SOLIDUS_OVERLAY_ALEF)
+    (cond (eqb next JOINING_GROUP_ALEF && is_joining_group_lam c) (1, DEFAULT)
+    (cond (eqb next SOLIDUS_OVERLAY_ALEF && cjk && is_joining_group_lam c) (1, DEFAULT)
+    (cond (eqb next JOINING_GROUP_ALEF && is_transparent_zero_width c) (1, JOINING_GROUP_ALEF)
+    (cond (eqb next ZWJ_HEBREW_LETTER_LAMED && eqb c 0x05D0) (1, DEFAULT)
+    (cond (eqb next KHMER_COENG_ELIGIBLE_LETTER && eqb c 0x17D2) (0, DEFAULT)
+    (cond (eqb next ZWJ_BUGINESE_LETTER_YA && eqb c 0x1A17) (1, BUGINESE_VOWEL_SIGN_I_ZWJ_LETTER_YA)
+    (cond (eqb next BUGINESE_VOWEL_SIGN_I_ZWJ_LETTER_YA && eqb c 0x1A15) (1, DEFAULT)
+    (cond ((eqb next TIFINAGH_CONSONANT || eqb next ZWJ_TIFINAGH_CONSONANT) && eqb c 0x2D7F)
+      (2, TIFINAGH_JOINER_CONSONANT)
+    (cond (eqb next ZWJ_TIFINAGH_CONSONANT && is_tifinagh_consonant c) (1, DEFAULT)
+    (cond (eqb next TIFINAGH_JOINER_CONSONANT && is_tifinagh_consonant c) (0, DEFAULT)
+    (cond (eqb next LISU_TONE_LETTER_MYA_NA_JEU && in_range c 0xA4F8 0xA4FB) (1, DEFAULT)
+    (cond (eqb next ZWJ_OLD_TURKIC_LETTER_ORKHON_I && eqb c 0x10C32) (1, DEFAULT)
+    (cond (eqb next EMOJI_MODIFIER && is_emoji_modifier_base c) (1, EMOJI_PRESENTATION)
+    (cond ((eqb next REGIONAL_INDICATOR || eqb next SEVERAL_REGIONAL_INDICATOR) && is_regional_indicator c)
+      (2, SEVERAL_REGIONAL_INDICATOR)
+    (cond ((eqb next EMOJI_PRESENTATION || eqb next SEVERAL_REGIONAL_INDICATOR
+          || eqb next EVEN_REGIONAL_INDICATOR_ZWJ_PRESENTATION || eqb next ODD_REGIONAL_INDICATOR_ZWJ_PRESENTATION
+          || eqb next EMOJI_MODIFIER) && eqb c 0x200D)
+      (1, ZWJ_EMOJI_PRESENTATION)
+    (cond (eqb next ZWJ_EMOJI_PRESENTATION && eqb c 0x20E3) (1, KEYCAP_ZWJ_EMOJI_PRESENTATION)
+    (cond (eqb next VS16_ZWJ_EMOJI_PRESENTATION && starts_emoji_presentation_seq c) (1, EMOJI_PRESENTATION)
+    (cond (eqb next VS16_KEYCAP_ZWJ_EMOJI_PRESENTATION && (in_range c 0x30 0x39 || eqb c 0x23 || eqb c 0x2A))
+      (1, EMOJI_PRESENTATION)
+    (cond (eqb next ZWJ_EMOJI_PRESENTATION && is_regional_indicator c) (2, REGIONAL_INDICATOR_ZWJ_PRESENTATION)
+    (cond ((eqb next REGIONAL_INDICATOR_ZWJ_PRESENTATION || eqb next ODD_REGIONAL_INDICATOR_ZWJ_PRESENTATION)
+          && is_regional_indicator c)
+      (0, EVEN_REGIONAL_INDICATOR_ZWJ_PRESENTATION)
+    (cond (eqb next EVEN_REGIONAL_INDICATOR_ZWJ_PRESENTATION && is_regional_indicator c)
+      (4, ODD_REGIONAL_INDICATOR_ZWJ_PRESENTATION)
+    (cond (eqb next ZWJ_EMOJI_PRESENTATION && in_range c 0x1F3FB 0x1F3FF) (1, EMOJI_MODIFIER)
+    (cond (eqb next ZWJ_EMOJI_PRESENTATION && eqb c 0xE007F) (1, TAG_END_ZWJ_EMOJI_PRESENTATION)
+    (cond (eqb next TAG_END_ZWJ_EMOJI_PRESENTATION && is_tag_letter c) (1, TAG_A1_END_ZWJ_EMOJI_PRESENTATION)
+    (cond (eqb next TAG_A1_END_ZWJ_EMOJI_PRESENTATION && is_tag_letter c) (1, TAG_A2_END_ZWJ_EMOJI_PRESENTATION)
+    (cond (eqb next TAG_A2_END_ZWJ_EMOJI_PRESENTATION && is_tag_letter c) (1, TAG_A3_END_ZWJ_EMOJI_PRESENTATION)
+    (cond (eqb next TAG_A3_END_ZWJ_EMOJI_PRESENTATION && is_tag_letter c) (1, TAG_A4_END_ZWJ_EMOJI_PRESENTATION)
+    (cond (eqb next TAG_A4_END_ZWJ_EMOJI_PRESENTATION && is_tag_letter c) (1, TAG_A5_END_ZWJ_EMOJI_PRESENTATION)
+    (cond (eqb next TAG_A5_END_ZWJ_EMOJI_PRESENTATION && is_tag_letter c) (1, TAG_A6_END_ZWJ_EMOJI_PRESENTATION)
+    (cond ((eqb next TAG_END_ZWJ_EMOJI_PRESENTATION || eqb next TAG_A1_END_ZWJ_EMOJI_PRESENTATION
+          || eqb next TAG_A2_END_ZWJ_EMOJI_PRESENTATION || eqb next TAG_A3_END_ZWJ_EMOJI_PRESENTATION
+          || eqb next TAG_A4_END_ZWJ_EMOJI_PRESENTATION) && is_tag_digit c)
+      (1, TAG_D1_END_ZWJ_EMOJI_PRESENTATION)
+    (cond (eqb next TAG_D1_END_ZWJ_EMOJI_PRESENTATION && is_tag_digit c) (1, TAG_D2_END_ZWJ_EMOJI_PRESENTATION)
+    (cond (eqb next TAG_D2_END_ZWJ_EMOJI_PRESENTATION && is_tag_digit c) (1, TAG_D3_END_ZWJ_EMOJI_PRESENTATION)
+    (cond ((eqb next TAG_A3_END_ZWJ_EMOJI_PRESENTATION || eqb next TAG_A4_END_ZWJ_EMOJI_PRESENTATION
+          || eqb next TAG_A5_END_ZWJ_EMOJI_PRESENTATION || eqb next TAG_A6_END_ZWJ_EMOJI_PRESENTATION
+          || eqb next TAG_D3_END_ZWJ_EMOJI_PRESENTATION) && eqb c 0x1F3F4)
+      (1, EMOJI_PRESENTATION)
+    (cond (eqb next ZWJ_EMOJI_PRESENTATION && eqb (lookup cjk c).1 EMOJI_PRESENTATION) (1, EMOJI_PRESENTATION)
+    (cond (eqb next KIRAT_RAI_VOWEL_SIGN_E && eqb c 0x16D63) (1, DEFAULT)
+    (cond (eqb next KIRAT_RAI_VOWEL_SIGN_E && eqb c 0x16D67) (1, KIRAT_RAI_VOWEL_SIGN_AI)
+    (cond (eqb next KIRAT_RAI_VOWEL_SIGN_E && eqb c 0x16D68) (2, KIRAT_RAI_VOWEL_SIGN_E)
+    (cond (eqb next KIRAT_RAI_VOWEL_SIGN_E && eqb c 0x16D69) (1, DEFAULT)
+    (cond (eqb next KIRAT_RAI_VOWEL_SIGN_AI && eqb c 0x16D63) (1, DEFAULT)
+      (plain cjk c)))))))))))))))))))))))))))))))))))))))))
+
+-- Default-ignorable marks and the zero width joiner leave a ligature as it is.
+abbrev pub transparent : (cjk : Bool) (c next : ℕ) → ℕ × ℕ
+transparent cjk c next =
+    cond (keeps_ligature next)
+      (cond (eqb c 0x200D) (1, set_zwj_bit next) (cond (is_ligature_transparent c) (1, next) (ligatures cjk c next)))
+      (ligatures cjk c next)
+
+-- A quotation mark before a variation selector 1, 2 or 3.
+abbrev pub is_quote : (c : ℕ) → Bool
+is_quote c = eqb c 0x2018 || eqb c 0x2019 || eqb c 0x201C || eqb c 0x201D
+
+abbrev pub variants : (cjk : Bool) (c next : ℕ) → ℕ × ℕ
+variants cjk c next =
+    cond (is_vs1_2_3 next)
+      (cond (is_quote c) (cond cjk 2 3, DEFAULT) (transparent cjk c (unset_vs1_2_3 next)))
+      (transparent cjk c next)
+
+-- The variation selectors themselves, and text presentation sequences.
+abbrev pub selectors : (cjk : Bool) (c next : ℕ) → ℕ × ℕ
+selectors cjk c next =
+    cond (eqb c 0xFE0F) (1, set_emoji_presentation next)
+      (cond cjk
+        (cond (eqb c 0xFE00 || eqb c 0xFE02) (1, set_vs1_2_3 next) (variants cjk c next))
+        (cond (eqb c 0xFE01) (1, set_vs1_2_3 next)
+          (cond (eqb c 0xFE0E) (1, set_text_presentation next)
+            (cond (is_text_presentation next)
+              (cond (starts_non_ideographic_text_presentation_seq c) (2, DEFAULT)
+                (variants cjk c (unset_text_presentation next)))
+              (variants cjk c next)))))
+
+-- After an emoji presentation sequence has been ruled out.
+abbrev pub after_emoji : (cjk : Bool) (c next : ℕ) → ℕ × ℕ
+after_emoji cjk c next =
+    cond (cjk && (eqb next COMBINING_LONG_SOLIDUS_OVERLAY || eqb next SOLIDUS_OVERLAY_ALEF)
+        && (eqb c 0x3C || eqb c 0x3D || eqb c 0x3E))
+      (3, DEFAULT)
+      (cond (leb c 0xA0)
+        (cond (eqb c 0x0A) (2, LINE_FEED) (cond (eqb c 0x0D && eqb next LINE_FEED) (1, DEFAULT) (2, DEFAULT)))
+        (cond (eqb next DEFAULT) (plain cjk c) (selectors cjk c next)))
+
+abbrev pub step : (cjk : Bool) (c next : ℕ) → ℕ × ℕ
+step cjk c next =
+    cond (is_emoji_presentation next)
+      (cond (starts_emoji_presentation_seq c) (cond (is_zwj_emoji_presentation next) 1 3, EMOJI_PRESENTATION)
+        (after_emoji cjk c (unset_emoji_presentation next)))
+      (after_emoji cjk c next)
+
+-- ---- A text
+
+-- The sum and the state, after the characters from the end down to the first, from the sum and the state that come
+-- after them. The sum wraps around at 2^64, as the crate's does, though a real text never gets there.
+abbrev pub added : (sum gives : ℕ) → ℕ
+added sum gives = (sum + gives + (2 ^ 64 - 1)) % 2 ^ 64
+
+abbrev pub run_from : (cjk : Bool) → List ℕ → ℕ × ℕ → ℕ × ℕ
+run_from _ [] state = state
+run_from cjk (c ∷ rest) state =
+    let after = run_from cjk rest state in
+    let it = step cjk c after.1 in
+      (added after.0 it.0, it.1)
+
+-- The width of a text, from its characters, as the crate's `UnicodeWidthStr::width` and `width_cjk` say.
+abbrev pub str_width : (cjk : Bool) → List ℕ → ℕ
+str_width cjk characters = (run_from cjk characters (0, DEFAULT)).0

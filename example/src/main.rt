@@ -1,0 +1,38 @@
+// Copyright 2026 The unicode-width-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Lines texts up in a column on a terminal, with a proof of how many spaces each text needs.
+
+#![targets("x86_64-linux")]
+
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+ghost { from Rattle.core.specs.Text.Characters use characters_of };
+
+/// The number of spaces that make the text take `columns` columns, or 0 if it takes that many or more.
+#[total]
+pub fn padding(text: &str, columns: usize) -> usize
+    ensures { result ≡ specs.padding columns (characters_of text.now) }
+{
+    let width = text.width();
+    if width < columns { columns - width } else { 0 }
+}
+
+#[unconfined]
+fn main() {
+    assert!('a'.width() == Some(1) && '界'.width() == Some(2) && '\u{301}'.width() == Some(0));
+    assert!('\n'.width() == None && '·'.width() == Some(1) && '·'.width_cjk() == Some(2));
+    assert!("e\u{301}".width() == 1 && "👨\u{200D}👩\u{200D}👧".width() == 2 && "🇺🇸".width() == 2);
+    assert!("1\u{FE0F}\u{20E3}".width() == 2 && "\u{2764}".width() == 1 && "\u{2764}\u{FE0F}".width() == 2);
+
+    for text in ["Hello", "你好", "Ŝtraße", "e\u{301}clair", "👨\u{200D}👩\u{200D}👧", "🇺🇸🇫🇷", "1\u{FE0F}\u{20E3}"] {
+        let mut line = String::new();
+        line.push('|');
+        line.push_str(text);
+        for _ in 0..padding(text, 10) {
+            line.push(' ');
+        }
+        line.push('|');
+        println!("{} {} columns", line, text.width());
+    }
+}

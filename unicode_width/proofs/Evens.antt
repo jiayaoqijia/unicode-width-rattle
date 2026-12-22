@@ -1,0 +1,15 @@
+-- Copyright 2026 The unicode-width-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- By `tools/generate.py`. The kinds of the blocks 2 and on of the code's table, which have one throughout.
+
+from Prim.Native.Nat use ℕ
+from std.List use List, [], ◌∷◌
+
+abbrev pub even_rows : List ℕ
+even_rows = [
+    0, 1, 2, 5, 6, 16, 30, 33
+  ]
+
+abbrev pub blocks : ℕ
+blocks = 277

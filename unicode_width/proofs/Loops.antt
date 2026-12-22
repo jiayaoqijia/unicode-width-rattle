@@ -1,0 +1,110 @@
+-- Copyright 2026 The unicode-width-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The loop over a text from its end, and the steps whose tests the default tactic doesn't join.
+from RattleGenerated.Prelude use ThisTarget
+mod Loops ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Text.Characters use characters_back
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_length, took_last
+from Rattle.core.specs.Text.Characters use characters_of
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsLast, Takes, encode, encode_all
+from Rattle.unicode_width.crate.needs use
+    answers-in_bounds-value-goal, step-returns-then-next-eq32768-goal, str_width-back-init-goal,
+    str_width-back-preserved-goal, str_width-back-smaller-goal, str_width-cast-sum-goal, str_width-returns-goal
+from Rattle.unicode_width.specs use DEFAULT, added, after_emoji, property, run_from, step, unset_emoji_presentation
+from Rattle.unicode_width.specs.Lemmas use kind_under, kinds
+from native.Bool use eqb, eqb-eq-false_iff
+from native.List use length, length-append, lengths
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none, some
+from RattleGenerated.Prelude use usize_bits
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Reading a text whose last character is `c` reads `c` first.
+pub run_from-last : (cjk : Bool) (xs : List ℕ) (c : ℕ) (state : ℕ × ℕ) →
+    run_from cjk (xs ++ [ c ]) state ≡ run_from cjk xs (added state.0 (step cjk c state.1).0, (step cjk c state.1).1)
+run_from-last _ [] _ _ = refl
+run_from-last cjk (x ∷ xs) c state =
+    ap (λ after. (added after.0 (step cjk x after.1).0, (step cjk x after.1).1)) (run_from-last cjk xs c state)
+
+nothing_left : (left : List ℕ) → encode_all left ≡ [] → left ≡ []
+nothing_left [] _ = refl
+nothing_left (c ∷ later) empty =
+    absurd (omega only (ap length empty, length-append (encode c) (encode_all later), encode_length c))
+
+pub answers-in_bounds-value {𝓁} : answers-in_bounds-value-goal {𝓁}
+answers-in_bounds-value known = omega only (known.kind.ensures.value, kind_under known.args.c, kinds)
+
+pub str_width-cast-sum {𝓁} : str_width-cast-sum-goal {𝓁}
+str_width-cast-sum known = omega only (known.step-gives.range-field-0, known.wide_words.address_space)
+
+pub str_width-back-init {𝓁} : str_width-back-init-goal {𝓁}
+str_width-back-init known =
+    let good = known.chars-rest.ensures.is_utf8 in
+    (good.0, good.1, known.chars-rest.ensures.same ∙ good.2,
+      ap (λ it. run_from known.args.cjk it (0, DEFAULT)) (ap characters_of good.2 ∙ characters_back good.0 good.1))
+
+pub str_width-back-preserved {𝓁} : str_width-back-preserved-goal {𝓁}
+str_width-back-preserved known =
+    let inv = known.back.invariant in
+    let cjk = known.args.cjk in
+    let c = known.in-Some.field-0 in
+    let new = known.borrow-next_back.new in
+    let state : ℕ × ℕ = (known.back.sum, known.back.info) in
+    let last : IsLast known.back.rest c new =
+      subst (λ it. Takes IsLast known.back.rest it new) known.in-Some.is known.next_back.ensures.value.lower in
+    let took = took_last inv.0 c new inv.1 (subst (λ it. IsLast it c new) inv.2 last) in
+    let gives = known.step-gives.ensures.value in
+    let sum_is : added known.back.sum (step cjk c known.back.info).0 ≡ known.wrapping_add-sum.result =
+      let wide : 2 ^ usize_bits ≡ 2 ^ 64 = sym known.target-width ∙ known.wide_words.address_space in
+      let first = known.wrapping_add.ensures.value ∙ ap (λ m. (known.back.sum + known.step-gives.result.0) % m) wide in
+      let second = known.wrapping_add-sum.ensures.value
+        ∙ ap (λ m. (known.wrapping_add.result + 18446744073709551615) % m) wide in
+      let same : known.step-gives.result.0 ≡ (step cjk c known.back.info).0 = ap (λ it. it.0) gives in
+      omega only (first, second, same) in
+    let info_is : (step cjk c known.back.info).1 ≡ known.step-gives.result.1 = ap (λ it. it.1) (sym gives) in
+    (took.0, took.1, took.2,
+      inv.3 ∙ ap (λ it. run_from cjk it state) took.3 ∙ run_from-last cjk took.0 c state
+      ∙ ap (λ it. run_from cjk took.0 it) (λ i. (sum_is i, info_is i)))
+
+pub str_width-back-smaller {𝓁} : str_width-back-smaller-goal {𝓁}
+str_width-back-smaller known =
+    let c = known.in-Some.field-0 in
+    let new = known.borrow-next_back.new in
+    let last : IsLast known.back.rest c new =
+      subst (λ it. Takes IsLast known.back.rest it new) known.in-Some.is known.next_back.ensures.value.lower in
+    omega only (ap length last.1, length-append new (encode c), encode_length c)
+
+pub str_width-returns {𝓁} : str_width-returns-goal {𝓁}
+str_width-returns known =
+    let inv = known.back.invariant in
+    let new = known.borrow-next_back.new in
+    let took : Takes IsLast known.back.rest none new =
+      subst (λ it. Takes IsLast known.back.rest it new) known.in-None.is known.next_back.ensures.value.lower in
+    let empty = nothing_left inv.0 (sym inv.2 ∙ took.2) in
+    sym (ap (λ it. it.0) (inv.3 ∙ ap (λ it. run_from known.args.cjk it (known.back.sum, known.back.info)) empty))
+
+pub step-returns-then-next-eq32768 {𝓁} : step-returns-then-next-eq32768-goal {𝓁}
+step-returns-then-next-eq32768 known =
+    let next = known.args.next in
+    let emoji : eqb (bit_and next 32768) 32768 ≡ true = ap (λ it. eqb it 32768) known.if-next-eq32768.is in
+    let starts : property 2 known.args.c ≡ false = sym known.property.ensures.value ∙ known.if-property.is in
+    let cjk = known.args.cjk in
+    let c = known.args.c in
+    let unset : unset_emoji_presentation next ≡ known.if-next-eq8192.unset =
+      elim known.if-next-eq8192.branch [
+        | inl way ↦
+          ap (λ it. cond (eqb it 8192) (bit_and next 32767) 0) way.if-next-eq8192.is
+          ∙ sym (way.unset-is ∙ way.unset.is)
+        | inr way ↦
+          ap (λ it. cond it (bit_and next 32767) 0) ((eqb-eq-false_iff (bit_and next 8192) 8192).1 way.if-next-eq8192.is)
+          ∙ sym way.unset-is
+      ] in
+    let chosen : step cjk c next ≡ after_emoji cjk c (unset_emoji_presentation next) =
+      λ i. cond (emoji i) (cond (starts i) (cond (eqb (bit_and next 45056) 36864) 1 3, 5)
+        (after_emoji cjk c (unset_emoji_presentation next))) (after_emoji cjk c next) in
+    known.after_emoji.ensures.value ∙ ap (λ it. after_emoji cjk c it) (sym unset) ∙ sym chosen

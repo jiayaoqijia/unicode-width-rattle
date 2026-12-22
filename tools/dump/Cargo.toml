@@ -1,0 +1,10 @@
+# Writes what the Rust crate's private lookups give for every character. See tools/dump.sh.
+[package]
+name = "dump"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+unicode-width = { path = "crate" }

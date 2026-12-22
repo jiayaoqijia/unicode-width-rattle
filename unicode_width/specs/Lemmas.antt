@@ -1,0 +1,32 @@
+-- Copyright 2026 The unicode-width-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- Laws for callers, and for the code's proofs: every kind is one of the 39 that `Data.antt` lists.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.unicode_width.specs use kind, value_in
+from Rattle.unicode_width.specs.Data use answers_of, kind_ranges
+from native.Bool use leb, ltb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- Whether every value of the ranges is below the bound.
+abbrev pub values_under : (n : ℕ) → List (ℕ × ℕ × ℕ) → Bool
+values_under _ [] = true
+values_under n ((_, _, value) ∷ rest) = ltb value n && values_under n rest
+
+pub value_in_under : (n : ℕ) (ranges : List (ℕ × ℕ × ℕ)) (c : ℕ) → 0 < n → values_under n ranges ≡ true →
+    value_in ranges c < n
+value_in_under _ [] _ some _ = some
+value_in_under n ((from, to, value) ∷ rest) c some all =
+    let later = value_in_under n rest c some (grind_qf only all) in
+    grind_qf (later, all)
+
+pub kinds : length answers_of ≡ 39
+kinds = refl
+
+pub kind_under : (c : ℕ) → kind c < length answers_of
+unfolding kind kind_ranges
+kind_under c = value_in_under 39 kind_ranges c (omega) refl

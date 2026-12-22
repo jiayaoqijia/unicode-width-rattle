@@ -1,0 +1,24 @@
+-- Copyright 2026 The unicode-width-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What the loop over a text keeps: the characters that are left, and that reading them on from the sum and the state
+-- comes to what reading the whole text from its end comes to.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Text.Characters use characters_of
+from Rattle.core.specs.Text.Utf8 use AreScalars, encode_all
+use Rattle.unicode_width.crate.given {𝓁} as asked_for
+from Rattle.unicode_width.specs use DEFAULT, run_from
+from native.List use length
+from std.List use List
+from std.Path use ◌≡◌
+
+abbrev pub str_width : asked_for.str_width-given
+str_width = record {
+  back = λ now.
+    (left : List ℕ) × AreScalars left × (now.rest ≡ encode_all left)
+    × (run_from now.cjk (characters_of now.text.now) (0, DEFAULT) ≡ run_from now.cjk left (now.sum, now.info));
+  back-measure = λ now. length now.rest;
+}

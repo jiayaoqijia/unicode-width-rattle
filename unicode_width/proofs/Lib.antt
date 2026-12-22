@@ -1,0 +1,16 @@
+-- Copyright 2026 The unicode-width-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The answers to the goals that the default tactic leaves.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Evens
+pub mod Tables
+pub mod Lookups
+pub mod Loops
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = auto

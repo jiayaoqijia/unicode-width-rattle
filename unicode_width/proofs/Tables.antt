@@ -1,0 +1,96 @@
+-- Copyright 2026 The unicode-width-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The packed tables say what the definition says. The proof checker computes both, for every character.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Tables {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.unicode_width.crate.contracts {𝓁} use tables-INDEX-value, tables-ROWS-value
+from Rattle.unicode_width.crate.proofs.Evens use blocks, even_rows
+from Rattle.unicode_width.specs use kind
+from Rattle.unicode_width.specs.Data use kind_ranges
+from Rattle.unicode_width.specs.Laws.Table use Fits, all_under, are_even, row_none, row_of, shown_is, unpacked
+from Rattle.unicode_width.specs.Laws.Trees use Range, Tree, even_is, find_in, grow, is_even, tree_finds
+from native.List use drop, length
+from std.Bool use true
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+unfoldable pub tree : Tree Range
+unfolding kind_ranges
+tree = (grow 11 kind_ranges).0
+
+pub fits : Fits (λ row. row) tree kind_ranges even_rows tables-INDEX-value (unpacked tables-ROWS-value)
+unfolding tree kind_ranges
+fits = record {
+  tree_is = record { sorted = refl; all = refl };
+  walked = refl;
+  walked_high = refl;
+  nothing = refl;
+  between = refl;
+  beyond = refl;
+}
+
+pub even : are_even even_rows (drop 128 (unpacked tables-ROWS-value)) ≡ true
+even = refl
+
+pub index_under : all_under blocks tables-INDEX-value ≡ true
+index_under = refl
+
+pub index_size : length tables-INDEX-value ≡ 4160
+index_size = refl
+
+pub rows_size : length tables-ROWS-value * 8 ≡ blocks * 64
+rows_size = refl
+
+-- Planes 15 and 16, which the code answers without the tables.
+high_private : is_even 0xF0000 0xFFFFD 16 tree ≡ true
+unfolding tree kind_ranges
+high_private = refl
+
+high_gap : is_even 0xFFFFE 0xFFFFF 0 tree ≡ true
+unfolding tree kind_ranges
+high_gap = refl
+
+top_private : is_even 0x100000 0x10FFFD 16 tree ≡ true
+unfolding tree kind_ranges
+top_private = refl
+
+top_gap : is_even 0x10FFFE 0x10FFFF 0 tree ≡ true
+unfolding tree kind_ranges
+top_gap = refl
+
+found : (c : ℕ) → find_in tree c ≡ kind c
+unfolding kind
+found c = tree_finds tree kind_ranges fits.tree_is c
+
+-- ---- What follows for a character
+
+pub low_is : (c : ℕ) → c < 0xF0000 → row_of tables-INDEX-value (unpacked tables-ROWS-value) c ≡ kind c
+low_is c less =
+    shown_is (λ row. row) tree kind_ranges even_rows tables-INDEX-value (unpacked tables-ROWS-value) fits even
+      index_size c less
+    ∙ sym (tree_finds tree kind_ranges fits.tree_is c) ∙ found c
+
+pub between_is : (c : ℕ) → 0x40000 ≤ c → (c < 0xE0000) ⊎ (0xE1000 ≤ c) → c < 0xF0000 → 0 ≡ kind c
+between_is c low sides less =
+    sym (row_none tables-INDEX-value (unpacked tables-ROWS-value) c low sides) ∙ low_is c less
+
+pub private_is : (c : ℕ) → 0xF0000 ≤ c → c % 0x10000 < 0xFFFE → c < 0x110000 → 16 ≡ kind c
+private_is c low inside fine =
+    let cases : (c ≤ 0xFFFFD) ⊎ ((0x100000 ≤ c) × (c ≤ 0x10FFFD)) = omega in
+    elim cases [
+      | inl under ↦ sym (even_is tree 0xF0000 0xFFFFD 16 c high_private low under) ∙ found c
+      | inr over ↦ sym (even_is tree 0x100000 0x10FFFD 16 c top_private over.0 over.1) ∙ found c
+    ]
+
+pub gap_is : (c : ℕ) → 0xF0000 ≤ c → 0xFFFE ≤ c % 0x10000 → c < 0x110000 → 0 ≡ kind c
+gap_is c low outside fine =
+    let cases : ((0xFFFFE ≤ c) × (c ≤ 0xFFFFF)) ⊎ ((0x10FFFE ≤ c) × (c ≤ 0x10FFFF)) = omega in
+    elim cases [
+      | inl under ↦ sym (even_is tree 0xFFFFE 0xFFFFF 0 c high_gap under.0 under.1) ∙ found c
+      | inr over ↦ sym (even_is tree 0x10FFFE 0x10FFFF 0 c top_gap over.0 over.1) ∙ found c
+    ]

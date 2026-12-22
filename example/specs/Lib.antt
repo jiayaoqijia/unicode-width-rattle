@@ -1,0 +1,12 @@
+-- Copyright 2026 The unicode-width-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- How many spaces a text needs to take some columns.
+
+from Prim.Native.Nat use ℕ, ◌-◌
+from Rattle.unicode_width.specs use str_width
+from std.Bool use false
+from std.List use List
+
+abbrev pub padding : (columns : ℕ) (text : List ℕ) → ℕ
+padding columns text = columns - str_width false text
